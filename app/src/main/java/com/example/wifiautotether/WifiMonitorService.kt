@@ -41,13 +41,11 @@ class WifiMonitorService : Service() {
             .build()
         connectivityManager.registerNetworkCallback(request, networkCallback)
 
-        // 启动时立即检查一次当前状态
         checkWifiState()
     }
 
     private fun checkWifiState() {
         scope.launch {
-            // 稍微延迟等待 DHCP 和系统状态就绪
             delay(1500)
             val targetSsid = prefs.targetSsid.trim()
             if (targetSsid.isEmpty()) return@launch
@@ -56,19 +54,26 @@ class WifiMonitorService : Service() {
             if (currentSsid == targetSsid) {
                 if (!isTriggeredByTargetWifi) {
                     isTriggeredByTargetWifi = true
-                    updateNotification("已连接 $targetSsid：正在开启热点和 VPN")
+                    updateNotification("已连接 $targetSsid：正在开启热点和 VPN...")
                     RootHelper.setHotspotEnabled(true)
-                    delay(1000)
+                    delay(1200)
                     RootHelper.setVpnEnabled(true, prefs.vpnPackage, prefs.vpnTileComponent)
+                    delay(1500)
+
+                    val vpnStatus = if (RootHelper.isVpnActive()) "VPN已连上" else "VPN未检测到"
+                    updateNotification("已连接 $targetSsid：热点已开启，$vpnStatus")
                 }
             } else {
-                // 仅当之前是由目标 WiFi 触发开启过，或者当前处于非目标 WiFi 时执行关闭
                 if (isTriggeredByTargetWifi) {
                     isTriggeredByTargetWifi = false
-                    updateNotification("已离开 $targetSsid：正在关闭热点和 VPN")
+                    updateNotification("已离开 $targetSsid：正在关闭热点和 VPN...")
                     RootHelper.setVpnEnabled(false, prefs.vpnPackage, prefs.vpnTileComponent)
-                    delay(500)
+                    delay(1200)
                     RootHelper.setHotspotEnabled(false)
+                    delay(800)
+
+                    val vpnStatus = if (RootHelper.isVpnActive()) "VPN仍在线" else "VPN已断开"
+                    updateNotification("已离开 $targetSsid：热点已关闭，$vpnStatus")
                 }
             }
         }
