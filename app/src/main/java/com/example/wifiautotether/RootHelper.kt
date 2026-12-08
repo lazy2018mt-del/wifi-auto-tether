@@ -5,6 +5,8 @@ import java.io.DataOutputStream
 
 object RootHelper {
     private const val TAG = "RootHelper"
+    private const val DEFAULT_CLASH_PKG = "com.follow.clash"
+    private const val DEFAULT_CLASH_TILE = "com.follow.clash/com.follow.clash.TileService"
 
     fun execRoot(vararg commands: String): String {
         val output = StringBuilder()
@@ -46,36 +48,35 @@ object RootHelper {
         return ifconfig.contains("tun0:") || ifconfig.contains("wg0:")
     }
 
-    /**
-     * 使用已验证可用的 start-softap / stop-softap 控制热点
-     */
     fun setHotspotEnabled(enable: Boolean) {
         if (enable) {
-            execRoot("cmd wifi start-softap AIS wpa2 12345678")
+            execRoot("cmd wifi start-softap AP wpa2 12345678")
         } else {
             execRoot("cmd wifi stop-softap")
         }
     }
 
+    /**
+     * 使用已确认的 TileService 组件切换 VPN 连接与断开
+     */
     fun setVpnEnabled(enable: Boolean, vpnPackage: String, tileComponent: String) {
-        if (vpnPackage.isBlank()) return
-        val active = isVpnActive()
-        if (enable && active) return
-        if (!enable && !active) return
-
-        if (tileComponent.isNotBlank()) {
-            execRoot("cmd statusbar click-tile $tileComponent")
+        val targetPkg = vpnPackage.ifBlank { DEFAULT_CLASH_PKG }
+        val targetTile = when {
+            tileComponent.isNotBlank() -> tileComponent.trim()
+            targetPkg == DEFAULT_CLASH_PKG -> DEFAULT_CLASH_TILE
+            else -> "$targetPkg/com.follow.clash.TileService"
         }
+        val active = isVpnActive()
 
         if (enable) {
-            Thread.sleep(1200)
-            if (!isVpnActive()) {
-                execRoot("monkey -p $vpnPackage -c android.intent.category.LAUNCHER 1")
-            }
+            if (active) return
+            execRoot("cmd statusbar click-tile $targetTile")
         } else {
-            Thread.sleep(1000)
+            if (!active) return
+            execRoot("cmd statusbar click-tile $targetTile")
+            Thread.sleep(1200)
             if (isVpnActive()) {
-                execRoot("am force-stop $vpnPackage")
+                execRoot("am force-stop $targetPkg")
             }
         }
     }
